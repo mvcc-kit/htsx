@@ -16,6 +16,8 @@ export interface OpenOpts {
   timeout?: number
   /** Tamanho da janela. Padrão 1280×800. */
   viewport?: { width: number; height: number }
+  /** Emula celular: toque, `(pointer: coarse)` e escala 2x. Padrão: desktop. */
+  mobile?: boolean
 }
 
 export interface InspectResult {
@@ -42,10 +44,21 @@ export interface App {
   set(path: string, value: unknown): Promise<void>
   /** Avalia uma expressão JS na página e devolve o valor (serializável). */
   evaluate<T = unknown>(expression: string): Promise<T>
-  /** Salva PNG da página. */
-  screenshot(file: string): Promise<void>
+  /** Aperta uma tecla no elemento com foco: `Escape`, `Enter`, `Tab`, `ArrowDown`, `Home`... */
+  key(name: KeyName, opts?: { shift?: boolean }): Promise<void>
+  /** Troca o tamanho da tela (e o modo celular) sem reabrir. */
+  viewport(size: { width: number; height: number }, opts?: { mobile?: boolean }): Promise<void>
+  /** Salva PNG da página; `fullPage` inclui o que está abaixo da dobra. */
+  screenshot(file: string, opts?: { fullPage?: boolean }): Promise<void>
   close(): Promise<void>
 }
+
+/** Teclas aceitas por `key()`, com o código que o Chrome espera. */
+const KEYS = {
+  Escape: 27, Enter: 13, Tab: 9, Space: 32, Backspace: 8,
+  ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Home: 36, End: 35,
+} as const
+export type KeyName = keyof typeof KEYS
 
 const CHROME_CANDIDATES = [
   '/opt/pw-browsers/chromium',
@@ -174,7 +187,12 @@ export async function open(handler: Handler, pathname = '/', opts: OpenOpts = {}
   const send = (method: string, params: object = {}) => cdp.send(method, params, sessionId)
   await send('Page.enable')
   await send('Runtime.enable')
-  await send('Emulation.setDeviceMetricsOverride', { ...viewport, deviceScaleFactor: 1, mobile: false })
+  async function setViewport(size: { width: number; height: number }, mobile: boolean) {
+    await send('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: mobile ? 2 : 1, mobile })
+    await send('Emulation.setTouchEmulationEnabled', mobile ? { enabled: true, maxTouchPoints: 5 } : { enabled: false })
+    await send('Emulation.setEmitTouchEventsForMouse', { enabled: mobile, configuration: mobile ? 'mobile' : 'desktop' })
+  }
+  await setViewport(viewport, opts.mobile ?? false)
 
   async function evaluate<T>(expression: string): Promise<T> {
     const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
@@ -246,8 +264,25 @@ export async function open(handler: Handler, pathname = '/', opts: OpenOpts = {}
     async set(p, value) {
       await evaluate(`window.__htsx.set(${JSON.stringify(p)}, ${JSON.stringify(value)})`)
     },
-    async screenshot(file) {
-      const { data } = await send('Page.captureScreenshot', { format: 'png' })
+    async key(name, o = {}) {
+      const code = KEYS[name]
+      if (code === undefined) throw new Error(`htsx: key: tecla ${JSON.stringify(name)} não suportada; use ${Object.keys(KEYS).join(', ')}`)
+      const key = name === 'Space' ? ' ' : name
+      const base = { key, code: name === 'Space' ? 'Space' : key, windowsVirtualKeyCode: code, modifiers: o.shift ? 8 : 0 }
+      // keyDown com `text` dispara o clique nativo de Enter e Espaço em botões.
+      const text = name === 'Enter' ? '\r' : name === 'Space' ? ' ' : undefined
+      await send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', ...base, ...(text ? { text } : {}) })
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base })
+    },
+    viewport: (size, o = {}) => setViewport(size, o.mobile ?? false),
+    async screenshot(file, o = {}) {
+      const params: Record<string, unknown> = { format: 'png' }
+      if (o.fullPage) {
+        const { cssContentSize } = await send('Page.getLayoutMetrics')
+        params.captureBeyondViewport = true
+        params.clip = { x: 0, y: 0, width: cssContentSize.width, height: cssContentSize.height, scale: 1 }
+      }
+      const { data } = await send('Page.captureScreenshot', params)
       await Bun.write(file, Buffer.from(data, 'base64'))
     },
     async close() {

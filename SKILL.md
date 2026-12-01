@@ -473,6 +473,65 @@ null / undefined / key        →  (omitido)
 
 ---
 
+## Primitivos — `htsx/primitives`
+
+Componentes sem estilo e acessíveis, com API composta como a do Radix e comportamento como o do React Aria. Rodam no Alpine, sem script próprio (servem com CSP sem `unsafe-inline`). Os ids de ARIA são criados no navegador (`x-id`/`$id`), então nenhuma parte repete o id da outra. O estado sai em `data-state` (`open`/`closed`, `active`/`inactive`) para o CSS estilizar e animar.
+
+| Primitivo | Partes | Teclado e foco |
+|---|---|---|
+| `Dialog` | `DialogTrigger`, `DialogOverlay`, `DialogContent` (`side` para gaveta lateral), `DialogTitle`, `DialogDescription`, `DialogClose` | foco preso enquanto aberto, Esc e clique no fundo fecham, o foco volta para quem abriu |
+| `Menu` | `MenuTrigger`, `MenuContent`, `MenuItem` (`href` vira link; `disabled`), `MenuSeparator` | setas abrem e movem, Home/End, Esc fecha e volta ao botão, Tab e clique fora fecham |
+| `Tabs` | `TabsList`, `TabsTrigger`, `TabsContent` (`value`) | setas esquerda/direita e Home/End trocam de aba; só a ativa entra no Tab |
+
+O `Dialog` usa `x-trap` do plugin `focus`: `head({ alpine: { plugins: ['focus'] } })`. O `value` das abas só aceita letras, dígitos, `_` e `-`, porque entra numa expressão do Alpine.
+
+```tsx
+import { renderToString } from 'htsx'
+import {
+  Dialog, DialogClose, DialogContent, DialogOverlay, DialogTitle, DialogTrigger,
+  Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger,
+  Tabs, TabsContent, TabsList, TabsTrigger,
+} from 'htsx/primitives'
+
+export const html = await renderToString(() => (
+  <>
+    {/* Gaveta lateral: o CSS posiciona pelo data-side e anima pelo data-state */}
+    <Dialog>
+      <DialogTrigger class="btn">Menu</DialogTrigger>
+      <DialogOverlay class="overlay" />
+      <DialogContent side="left" class="sheet">
+        <DialogTitle>Navegação</DialogTitle>
+        <a href="/">Início</a>
+        <DialogClose>Fechar</DialogClose>
+      </DialogContent>
+    </Dialog>
+
+    <Menu>
+      <MenuTrigger>Ações</MenuTrigger>
+      <MenuContent class="menu">
+        <MenuItem href="/edit">Editar</MenuItem>
+        <MenuItem hx-post="/archive" hx-target="#list">Arquivar</MenuItem>
+        <MenuSeparator />
+        <MenuItem disabled>Apagar</MenuItem>
+      </MenuContent>
+    </Menu>
+
+    <Tabs defaultValue="text">
+      <TabsList>
+        <TabsTrigger value="text">Texto</TabsTrigger>
+        <TabsTrigger value="html">Formatado</TabsTrigger>
+      </TabsList>
+      <TabsContent value="text">...</TabsContent>
+      <TabsContent value="html">...</TabsContent>
+    </Tabs>
+  </>
+))
+```
+
+Escolher um `MenuItem` fecha o menu sem trocar o `$click` ou o `hx-*` do app. Para animar a saída, passe `x-transition` (ou classes com `data-state`) no `DialogContent`, `DialogOverlay` e `MenuContent`.
+
+---
+
 ## HTMX
 
 ```tsx
@@ -1009,7 +1068,9 @@ export async function e2e(handler: (req: Request) => Promise<Response>) {
   await app.waitFor('text:Recebemos sua mensagem')    // espera por condição (MutationObserver), sem sleep
   const state = await app.inspect()                   // { url, stores, data }
   await app.set('data.#menu.open', true)              // mesmo formato do inspect()
-  await app.screenshot('suporte-enviado.png')
+  await app.key('Escape')                            // teclado: Escape, Enter, Tab, Space, setas, Home, End
+  await app.viewport({ width: 390, height: 844 }, { mobile: true })   // celular: toque e escala 2x
+  await app.screenshot('suporte-enviado.png', { fullPage: true })
   await app.close()
   return state
 }

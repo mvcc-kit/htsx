@@ -41,6 +41,13 @@ Marque `[x]` ao terminar, no mesmo commit da mudança.
 - [x] Tokens e componentes base (Button, Field, Panel, Badge) num pacote à parte, por exemplo `htsx-ui`.
 - [x] Checagem que impede `src/` de importar desse pacote.
 
+### Primitivos (01/12/2026)
+
+- [x] `htsx/primitives`: `Dialog` (também gaveta lateral), `Menu` e `Tabs`, sem estilo, acessíveis, sobre o Alpine, com testes no navegador real.
+- [x] Testes no navegador: `key()`, `viewport()` com modo celular (`mobile`) e `screenshot({ fullPage })`.
+- [ ] Próximos primitivos quando um app pedir: `Popover`, `Tooltip`, `Collapsible`, `Toast`, `Select`/`Combobox`.
+- [ ] Componentes estilizados (estilo shadcn) sobre os primitivos, em `htsx-ui` / `htsx/component`.
+
 ### Evolução futura: Components
 
 - [ ] Evoluir a UI atual (`htsx-ui`, em `ui/`) para **Components**, com entrada pública `htsx/component`.
