@@ -45,6 +45,9 @@ Marque `[x]` ao terminar, no mesmo commit da mudança.
 
 - [x] `htsx/primitives`: `Dialog` (também gaveta lateral), `Menu` e `Tabs`, sem estilo, acessíveis, sobre o Alpine, com testes no navegador real.
 - [x] Testes no navegador: `key()`, `viewport()` com modo celular (`mobile`) e `screenshot({ fullPage })`.
+- [x] Modo celular: `press()` toca (touchStart/touchEnd) e espera o clique; `fullPage` aumenta a janela e volta, em vez de `captureBeyondViewport`, que travava o `requestAnimationFrame` no celular.
+- [x] Tipos: `<datalist>` e `type` em `<style>` (o Tailwind no navegador usa `type="text/tailwindcss"`).
+- [ ] Investigar: no modo celular, depois de `key('Escape')` num menu aberto por toque, o toque seguinte encontra o menu ainda aberto por dentro (só nessa sequência de teste; no desktop não acontece).
 - [ ] Próximos primitivos quando um app pedir: `Popover`, `Tooltip`, `Collapsible`, `Toast`, `Select`/`Combobox`.
 - [ ] Componentes estilizados (estilo shadcn) sobre os primitivos, em `htsx-ui` / `htsx/component`.
 

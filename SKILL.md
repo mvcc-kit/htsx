@@ -1069,7 +1069,7 @@ export async function e2e(handler: (req: Request) => Promise<Response>) {
   const state = await app.inspect()                   // { url, stores, data }
   await app.set('data.#menu.open', true)              // mesmo formato do inspect()
   await app.key('Escape')                            // teclado: Escape, Enter, Tab, Space, setas, Home, End
-  await app.viewport({ width: 390, height: 844 }, { mobile: true })   // celular: toque e escala 2x
+  await app.viewport({ width: 390, height: 844 }, { mobile: true })   // celular: escala 2x; press() vira toque e espera o clique
   await app.screenshot('suporte-enviado.png', { fullPage: true })
   await app.close()
   return state

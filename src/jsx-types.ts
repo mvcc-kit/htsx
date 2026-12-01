@@ -157,7 +157,7 @@ interface ElementAttrs {
   }
   slot: { name?: S }
   source: SizeAttrs & { src?: S; srcset?: S; type?: S; media?: S; sizes?: S }
-  style: { children?: RawChildren; media?: S; blocking?: S }
+  style: { children?: RawChildren; media?: S; blocking?: S; type?: S }
   table: { border?: N; cellpadding?: N; cellPadding?: N; cellspacing?: N; cellSpacing?: N }
   td: { colspan?: N; colSpan?: N; rowspan?: N; rowSpan?: N; headers?: S }
   template: { shadowrootmode?: 'open' | 'closed' }
@@ -174,7 +174,7 @@ interface ElementAttrs {
 
 type PlainElement =
   | 'abbr' | 'address' | 'article' | 'aside' | 'b' | 'bdi' | 'bdo' | 'body' | 'br'
-  | 'caption' | 'cite' | 'code' | 'dd' | 'dfn' | 'div' | 'dl' | 'dt' | 'em'
+  | 'caption' | 'cite' | 'code' | 'datalist' | 'dd' | 'dfn' | 'div' | 'dl' | 'dt' | 'em'
   | 'figcaption' | 'figure' | 'footer' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6'
   | 'head' | 'header' | 'hgroup' | 'hr' | 'html' | 'i' | 'kbd' | 'legend' | 'main'
   | 'mark' | 'menu' | 'nav' | 'noscript' | 'p' | 'picture' | 'pre' | 'rp' | 'rt'
