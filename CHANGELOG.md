@@ -2,7 +2,18 @@
 
 Regras e fluxo: [`RELEASING.md`](RELEASING.md).
 
-## 0.1.8-beta (19/11/2026)
+## 0.1.9-beta (01/12/2026)
+
+### Adicionado
+
+- `htsx/primitives`: `Dialog` (também gaveta lateral, com `side`), `Menu` e `Tabs`, sem estilo e acessíveis. API composta como a do Radix; teclado e foco como os do React Aria (foco preso no diálogo, Esc e clique no fundo fecham e devolvem o foco, setas, Home e End no menu e nas abas). Rodam no Alpine, sem script próprio, então servem com CSP sem `unsafe-inline`. Os ids de ARIA são criados no navegador (`x-id`/`$id`) e o estado sai em `data-state` para o CSS. O `Dialog` usa o plugin `focus` (`head({ alpine: { plugins: ['focus'] } })`).
+- `htsx/testing`: `key()` (Escape, Enter, Tab, Space, setas, Home, End), `viewport()` e `open({ mobile })` com toque e escala 2x, e `screenshot({ fullPage })`. No modo celular, `press()` toca e espera o clique que o Chrome gera.
+
+### Corrigido
+
+- Tipos: `<datalist>` e o atributo `type` de `<style>` (o Tailwind no navegador usa `type="text/tailwindcss"`). Antes davam erro de compilação.
+
+
 
 ### Adicionado
 

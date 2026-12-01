@@ -172,6 +172,23 @@ describe.skipIf(!findChrome())('primitivos: navegador real', () => {
     await hidden('[role=menu]')
   })
 
+  it('Menu: Enter e Espaço no botão abrem; Tab fecha; Esc com foco no botão fecha', async () => {
+    for (const k of ['Enter', 'Space'] as const) {
+      await app.evaluate(`document.querySelector('[data-testid=actions]').focus()`)
+      await app.key(k)
+      await focusIs('item-1')
+      await app.key('Tab')
+      await hidden('[role=menu]')
+    }
+    // Abre, devolve o foco ao botão sem fechar (como logo depois de um toque) e aperta Esc.
+    await app.press('testid:actions')
+    await focusIs('item-1')
+    await app.evaluate(`document.querySelector('[data-testid=actions]').focus()`)
+    await app.key('Escape')
+    await hidden('[role=menu]')
+    await focusIs('actions')
+  })
+
   it('Tabs: seta troca de aba e de painel; só a ativa entra no Tab', async () => {
     expect(await app.text('text:Corpo em texto')).toBe('Corpo em texto')
     await app.evaluate(`document.querySelector('[data-testid=tab-text]').focus()`)
@@ -195,6 +212,12 @@ describe.skipIf(!findChrome())('primitivos: navegador real', () => {
     expect(await app.evaluate<number>('innerHeight')).toBe(844)
     await app.press('testid:actions')
     await expanded('true')
+    // Esc logo depois do toque (foco ainda no botão) fecha, e o toque seguinte abre de novo.
+    await app.key('Escape')
+    await expanded('false')
+    await app.press('testid:actions')
+    await expanded('true')
+    await app.key('Escape')
     await app.viewport({ width: 1280, height: 800 })
   })
 

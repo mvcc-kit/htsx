@@ -134,6 +134,8 @@ export function MenuTrigger({ children, ...rest }: PrimitiveProps): Node {
     $click: `${MENU} ? ${MENU}Hide(false) : ${MENU}Show(0)`,
     '$keydown_arrow-down_prevent': `${MENU}Show(0)`,
     '$keydown_arrow-up_prevent': `${MENU}Show(-1)`,
+    // Aberto e com o foco ainda no botão (logo depois do toque ou do clique): Esc fecha.
+    $keydown_escape: `if (${MENU}) { $event.preventDefault(); $event.stopPropagation(); ${MENU}Hide(true) }`,
     ...rest,
     children,
   })
