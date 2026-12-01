@@ -12,6 +12,7 @@
     "./testing": "./testing.ts",
     "./vendor/*": "./vendor/*",
     "./store": "./store.ts",
+    "./primitives": "./primitives.ts",
     "./app": "./app.ts",
     "./adapter-static": "./adapter-static.ts",
     "./adapter-cloudflare": "./adapter-cloudflare.ts",
