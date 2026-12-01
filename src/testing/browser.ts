@@ -32,7 +32,7 @@ export interface App {
   goto(pathname: string): Promise<void>
   /** Foca o campo e digita (dispara `input`, como um usuário). */
   type(selector: string, text: string): Promise<void>
-  /** Clica no centro do elemento com o mouse. */
+  /** Clica no centro do elemento com o mouse (no modo celular, toca). */
   press(selector: string): Promise<void>
   /** Espera o elemento existir e estar visível. */
   waitFor(selector: string, opts?: { timeout?: number }): Promise<void>
@@ -187,10 +187,11 @@ export async function open(handler: Handler, pathname = '/', opts: OpenOpts = {}
   const send = (method: string, params: object = {}) => cdp.send(method, params, sessionId)
   await send('Page.enable')
   await send('Runtime.enable')
+  let current = { size: viewport, mobile: opts.mobile ?? false }
   async function setViewport(size: { width: number; height: number }, mobile: boolean) {
+    current = { size, mobile }
     await send('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: mobile ? 2 : 1, mobile })
     await send('Emulation.setTouchEmulationEnabled', mobile ? { enabled: true, maxTouchPoints: 5 } : { enabled: false })
-    await send('Emulation.setEmitTouchEventsForMouse', { enabled: mobile, configuration: mobile ? 'mobile' : 'desktop' })
   }
   await setViewport(viewport, opts.mobile ?? false)
 
@@ -254,6 +255,17 @@ export async function open(handler: Handler, pathname = '/', opts: OpenOpts = {}
       const box = await inPage<{ x: number; y: number }>(selector, `
         const el = find(sel); el.scrollIntoView({ block: 'center', inline: 'center' });
         const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };`)
+      if (current.mobile) {
+        // Celular: toque de verdade. O Chrome gera o clique depois do touchend,
+        // numa tarefa à parte: espera o clique chegar para o press() terminar.
+        // A expressão devolve `true`, não a promessa: senão o evaluate esperaria o clique antes do toque.
+        await evaluate(`(window.__htsxTap = new Promise(r => document.addEventListener('click', () => r(true), { once: true, capture: true })), true)`)
+        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x, y: box.y }] })
+        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        const clicked = await evaluate<boolean>(`Promise.race([window.__htsxTap, new Promise(r => setTimeout(() => r(false), ${timeout}))])`)
+        if (!clicked) throw new Error(`htsx: press: o toque em ${JSON.stringify(selector)} não gerou clique em ${timeout}ms`)
+        return
+      }
       for (const type of ['mousePressed', 'mouseReleased']) {
         await send('Input.dispatchMouseEvent', { type, x: box.x, y: box.y, button: 'left', clickCount: 1 })
       }
@@ -276,14 +288,26 @@ export async function open(handler: Handler, pathname = '/', opts: OpenOpts = {}
     },
     viewport: (size, o = {}) => setViewport(size, o.mobile ?? false),
     async screenshot(file, o = {}) {
-      const params: Record<string, unknown> = { format: 'png' }
+      // Página inteira: a janela cresce até a altura do conteúdo e volta depois.
+      // `captureBeyondViewport` com emulação de celular deixa a página sem
+      // requestAnimationFrame, e o próximo press() esperaria para sempre.
+      const saved = current
       if (o.fullPage) {
         const { cssContentSize } = await send('Page.getLayoutMetrics')
-        params.captureBeyondViewport = true
-        params.clip = { x: 0, y: 0, width: cssContentSize.width, height: cssContentSize.height, scale: 1 }
+        await send('Emulation.setDeviceMetricsOverride', {
+          width: saved.size.width, height: Math.ceil(cssContentSize.height), deviceScaleFactor: saved.mobile ? 2 : 1, mobile: saved.mobile,
+        })
       }
-      const { data } = await send('Page.captureScreenshot', params)
-      await Bun.write(file, Buffer.from(data, 'base64'))
+      try {
+        const { data } = await send('Page.captureScreenshot', { format: 'png' })
+        await Bun.write(file, Buffer.from(data, 'base64'))
+      } finally {
+        if (o.fullPage) {
+          await setViewport(saved.size, saved.mobile)
+          // No modo celular, a página fica com a escala da altura grande: volta a 1.
+          await send('Emulation.resetPageScaleFactor')
+        }
+      }
     },
     async close() {
       cdp.close()

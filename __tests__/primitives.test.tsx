@@ -47,6 +47,20 @@ const Demo = () => (
   </>
 )
 
+describe('tipos de elementos usados com os primitivos', () => {
+  it('<datalist> e <style type> são aceitos', async () => {
+    const html = await renderToString(() => (
+      <>
+        <input list="caixas" />
+        <datalist id="caixas"><option value="support@x" /></datalist>
+        <style type="text/tailwindcss">{raw('@theme { --color-brand: red; }')}</style>
+      </>
+    ))
+    expect(html).toContain('<datalist id="caixas"><option value="support@x"></option></datalist>')
+    expect(html).toContain('<style type="text/tailwindcss">@theme')
+  })
+})
+
 describe('primitivos: HTML do servidor', () => {
   it('Dialog liga ARIA pelo Alpine e começa fechado', async () => {
     const p = await page(await renderToString(() => <Demo />))
@@ -166,6 +180,22 @@ describe.skipIf(!findChrome())('primitivos: navegador real', () => {
     await focusIs('tab-html')
     expect(await app.evaluate<[string, number][]>(`[...document.querySelectorAll('[role=tab]')].map(t => [t.getAttribute('aria-selected'), t.tabIndex])`)).toEqual([['false', -1], ['true', 0]])
     expect(await app.text('text:Corpo em texto')).toBeNull()
+  })
+
+  it('celular: toque abre o menu, toque fora fecha, e a captura da página inteira não atrapalha o toque seguinte', async () => {
+    await app.goto('/')
+    await app.viewport({ width: 390, height: 844 }, { mobile: true })
+    const expanded = (v: 'true' | 'false') =>
+      until(`document.querySelector('[data-testid=actions]').getAttribute('aria-expanded') === '${v}'`)
+    await app.press('testid:actions')
+    await expanded('true')
+    await app.press('text:Corpo em texto')
+    await expanded('false')
+    await app.screenshot(path.join(import.meta.dir, '..', 'node_modules', '.cache', 'htsx-full-mobile.png'), { fullPage: true })
+    expect(await app.evaluate<number>('innerHeight')).toBe(844)
+    await app.press('testid:actions')
+    await expanded('true')
+    await app.viewport({ width: 1280, height: 800 })
   })
 
   it('celular: viewport com toque e tela estreita', async () => {
