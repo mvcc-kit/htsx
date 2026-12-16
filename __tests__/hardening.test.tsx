@@ -372,7 +372,21 @@ describe('auditoria 2: utilitários', () => {
     expect(full).toContain('frame-src https://c.dev')
   })
 
+  it('CSP: estilo inline, CSS e fontes de fora só quando pedidos', () => {
+    const base = contentSecurityPolicy()
+    expect(base).not.toContain('style-src-attr')
+    expect(base).not.toContain('font-src')
+    const full = contentSecurityPolicy({ styleAttributes: true, styles: ['https://css.dev'], fonts: ['https://fonts.dev'] })
+    expect(full).toContain("style-src 'self' https://css.dev")
+    expect(full).toContain("style-src-attr 'unsafe-inline'")
+    expect(full).toContain("font-src 'self' https://fonts.dev")
+    // o atributo não libera <style>: o elemento continua só com 'self' e nonce
+    expect(full).not.toMatch(/style-src [^;]*unsafe-inline/)
+  })
+
   it('CSP recusa injeção de diretiva', () => {
+    expect(() => contentSecurityPolicy({ fonts: ["https://a.dev; script-src *"] })).toThrow(/origem inválida/)
+    expect(() => contentSecurityPolicy({ styles: ["'unsafe-inline'"] })).toThrow(/origem inválida/)
     expect(() => contentSecurityPolicy({ connect: ["https://a.dev; script-src 'unsafe-inline'"] })).toThrow(/origem inválida/)
     expect(() => contentSecurityPolicy({ scripts: ["'unsafe-inline'"] })).toThrow(/origem inválida/)
     expect(() => contentSecurityPolicy({ nonce: "x'; script-src *" })).toThrow(/nonce inválido/)

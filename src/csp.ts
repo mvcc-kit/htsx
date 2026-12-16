@@ -13,6 +13,15 @@ export interface CspOptions {
   scripts?: readonly string[]
   /** Origens extras de iframe. */
   frames?: readonly string[]
+  /** Origens extras de CSS (ex.: folha de fontes de outro domínio). */
+  styles?: readonly string[]
+  /** Origens de fonte, além do próprio site. Sem elas, vale o `default-src 'self'`. */
+  fonts?: readonly string[]
+  /**
+   * Libera o atributo `style="..."` (o que `style={{...}}` gera), com `style-src-attr 'unsafe-inline'`.
+   * Sem isso, o navegador ignora todo estilo inline. `<style>` continua exigindo o nonce.
+   */
+  styleAttributes?: boolean
 }
 
 const NONCE = /^[A-Za-z0-9+/_=-]+$/
@@ -34,7 +43,9 @@ export function contentSecurityPolicy(opts: CspOptions = {}): string {
   const directives: Array<[string, string[]]> = [
     ['default-src', ["'self'"]],
     ['script-src', ["'self'", ...nonce, ...(opts.alpine ? ["'unsafe-eval'"] : []), ...sources(opts.scripts)]],
-    ['style-src', ["'self'", ...nonce]],
+    ['style-src', ["'self'", ...nonce, ...sources(opts.styles)]],
+    ...(opts.styleAttributes ? [['style-src-attr', ["'unsafe-inline'"]] as [string, string[]]] : []),
+    ...(opts.fonts?.length ? [['font-src', ["'self'", ...sources(opts.fonts)]] as [string, string[]]] : []),
     ['img-src', ["'self'", 'data:', ...sources(opts.images)]],
     ['connect-src', ["'self'", ...sources(opts.connect)]],
     ['frame-src', frames.length ? frames : ["'none'"]],
