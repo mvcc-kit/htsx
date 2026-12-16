@@ -2,6 +2,17 @@
 
 Regras e fluxo: [`RELEASING.md`](RELEASING.md).
 
+## 0.1.10-beta (16/12/2026)
+
+### Adicionado
+
+- `contentSecurityPolicy({ styleAttributes, styles, fonts })`. `styleAttributes: true` libera só o atributo `style` (`style-src-attr 'unsafe-inline'`), que é o que `style={{...}}` gera; `<style>` continua exigindo nonce. `styles` e `fonts` aceitam origens de CSS e de fonte de outro domínio.
+
+### Corrigido
+
+- Com a CSP pronta, todo `style={{...}}` era ignorado pelo navegador, sem aviso, e não havia como liberar fonte de outro domínio (caía no `default-src 'self'`).
+- `CHANGELOG.md`: volta o título da 0.1.8-beta, que tinha sumido.
+
 ## 0.1.9-beta (01/12/2026)
 
 ### Adicionado
@@ -13,7 +24,7 @@ Regras e fluxo: [`RELEASING.md`](RELEASING.md).
 
 - Tipos: `<datalist>` e o atributo `type` de `<style>` (o Tailwind no navegador usa `type="text/tailwindcss"`). Antes davam erro de compilação.
 
-
+## 0.1.8-beta (19/11/2026)
 
 ### Adicionado
 

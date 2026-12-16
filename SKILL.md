@@ -847,6 +847,7 @@ Continua sendo responsabilidade do app:
 - **Valor de usuário em diretiva:** `$click`, `x-data`, `x-html`, `x-bind-*` e `hx-on` executam código, e o escape não impede isso.
 - **`raw()` e `srcdoc`:** só com HTML gerado pelo servidor. HTML de usuário sanitizado vai em `<UserContent>`.
 - **CSP e HSTS:** defina em `securityHeaders`, com `contentSecurityPolicy()`. Com nonce, use `createNonce()` na resposta e `<Head nonce>`.
+- **`style={{...}}` com CSP:** o atributo `style` é estilo inline, que a CSP padrão bloqueia. Use `contentSecurityPolicy({ styleAttributes: true })` (só `style-src-attr 'unsafe-inline'`; `<style>` continua exigindo nonce) ou troque o estilo por classes. CSS e fontes de outro domínio: `styles` e `fonts`.
 
 ---
 
