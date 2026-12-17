@@ -1,6 +1,6 @@
 {
   "name": "htsx",
-  "version": "0.1.10-beta",
+  "version": "0.1.11-beta",
   "private": true,
   "type": "module",
   "exports": {
