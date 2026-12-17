@@ -332,6 +332,26 @@ describe('auditoria 2: formulário e limites', () => {
     expect(await post(stream(10)).then(r => r.text())).toContain('ok 10')
   })
 
+  it('413 e 403 antes das rotas usam a errorPage e os cabeçalhos de segurança', async () => {
+    const comPagina = defineApp({
+      bodyLimit: 100,
+      securityHeaders: { 'x-teste': '1' },
+      errorPage: ({ status, message }) => <main><h1>{`erro ${status}`}</h1><p>{message}</p></main>,
+      routes: [route('/', { actions: { default: () => ({}) }, page: () => <p>x</p> })],
+    })
+    const enviar = (origin: string, body: string) => comPagina.respond(new Request('https://x.dev/', {
+      method: 'POST', body, headers: { origin, 'content-type': 'application/x-www-form-urlencoded', 'content-length': String(body.length) },
+    }))
+    const grande = await enviar('https://x.dev', 'a=' + 'x'.repeat(200))
+    expect(grande.status).toBe(413)
+    expect(grande.headers.get('x-teste')).toBe('1')
+    expect(await grande.text()).toContain('<h1>erro 413</h1>')
+    const cruzado = await enviar('https://outro.dev', 'a=1')
+    expect(cruzado.status).toBe(403)
+    expect(cruzado.headers.get('x-teste')).toBe('1')
+    expect(await cruzado.text()).toContain('<h1>erro 403</h1>')
+  })
+
   it('corpo dentro do limite passa', async () => {
     expect(await (await post('a=abc')).text()).toContain('ok 3')
   })
