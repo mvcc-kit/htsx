@@ -308,8 +308,8 @@ export function defineApp(options: AppOptions): App {
 
   async function respond(incoming: Request, opts: RespondOptions = {}): Promise<Response> {
     const limited = limitRequestBody(incoming, options.bodyLimit ?? DEFAULT_BODY_LIMIT)
-    if (limited === null) return new Response('Corpo da requisição grande demais', { status: 413 })
-    const request = limited
+    // Corpo grande demais: a resposta sai mais abaixo, pela errorPage, depois de montar o event.
+    const request = limited ?? incoming
     const url = new URL(request.url)
     const slash = options.trailingSlash ?? 'never'
     if (request.method === 'GET' || request.method === 'HEAD') {
@@ -344,6 +344,12 @@ export function defineApp(options: AppOptions): App {
       getClientAddress: opts.getClientAddress ?? (() => { throw new Error('htsx: getClientAddress() não está disponível nesta plataforma') }),
     }
 
+    // Recusas antes das rotas (sem handle nem load): mesma errorPage e mesmos cabeçalhos de segurança
+    // das outras respostas de erro, em vez de texto cru.
+    const early = (status: number, message: string) =>
+      errorResponse(event, status, message, headers).then(r => withSecurityHeaders(r, options.securityHeaders))
+    if (limited === null) return early(413, 'Corpo da requisição grande demais')
+
     const csrf = options.csrf ?? {}
     if ((csrf.checkOrigin ?? true) && isCrossSiteForm({
       method: request.method,
@@ -352,7 +358,7 @@ export function defineApp(options: AppOptions): App {
       self: url.origin,
       trusted: csrf.trustedOrigins ?? [],
     })) {
-      return new Response(`Envio de formulário ${request.method} entre sites bloqueado`, { status: 403 })
+      return early(403, `Envio de formulário ${request.method} entre sites bloqueado`)
     }
 
     const ctx = { [EVENT]: event, ...cacheContext(), ...options.context?.(event) }
