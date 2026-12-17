@@ -2,6 +2,12 @@
 
 Regras e fluxo: [`RELEASING.md`](RELEASING.md).
 
+## 0.1.11-beta (17/12/2026)
+
+### Corrigido
+
+- Corpo acima do `bodyLimit` (413) e formulário enviado por outro site (403) respondem com a `errorPage` e os `securityHeaders` do app. Antes, saía um texto cru, fora do visual do site. Quem aceita só JSON continua recebendo `{ message }`.
+
 ## 0.1.10-beta (16/12/2026)
 
 ### Adicionado
