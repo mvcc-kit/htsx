@@ -85,6 +85,8 @@ interface MediaAttrs {
   src?: S; autoplay?: B; autoPlay?: B; controls?: B; loop?: B; muted?: B
   preload?: 'none' | 'metadata' | 'auto' | ''
   crossorigin?: S; crossOrigin?: S
+  /** Tira botões dos controles nativos, ex.: "nodownload noplaybackrate noremoteplayback". */
+  controlslist?: S; disableremoteplayback?: B
 }
 
 interface SizeAttrs { width?: N; height?: N }
@@ -169,7 +171,7 @@ interface ElementAttrs {
   th: { colspan?: N; colSpan?: N; rowspan?: N; rowSpan?: N; headers?: S; scope?: S; abbr?: S }
   time: { datetime?: S }
   track: { default?: B; kind?: S; label?: S; src?: S; srclang?: S }
-  video: MediaAttrs & SizeAttrs & { poster?: S; playsinline?: B }
+  video: MediaAttrs & SizeAttrs & { poster?: S; playsinline?: B; disablepictureinpicture?: B }
 }
 
 type PlainElement =

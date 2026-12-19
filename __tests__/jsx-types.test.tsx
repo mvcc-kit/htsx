@@ -22,6 +22,24 @@ describe('types: IntrinsicElements', () => {
     expect(html).toContain('<my-widget foo="bar"></my-widget>')
   })
 
+  it('<video> e <audio> aceitam controlslist e disableremoteplayback; disablepictureinpicture só no <video>', async () => {
+    const html = await renderToString(() => (
+      <>
+        <video src="/v.mp4" controls controlslist="nodownload noplaybackrate" disablepictureinpicture disableremoteplayback playsinline />
+        <audio src="/a.mp3" controls controlslist="nodownload" disableremoteplayback />
+      </>
+    ))
+    expect(html).toBe(
+      '<video src="/v.mp4" controls controlslist="nodownload noplaybackrate" disablepictureinpicture disableremoteplayback playsinline></video>'
+      + '<audio src="/a.mp3" controls controlslist="nodownload" disableremoteplayback></audio>',
+    )
+    const NEVER = false as boolean
+    if (NEVER) {
+      // @ts-expect-error — picture-in-picture não existe em <audio>
+      void (<audio disablepictureinpicture />)
+    }
+  })
+
   it('recusa atributo desconhecido, on* e texto comum em <script>', () => {
     const NEVER = false as boolean
     if (NEVER) {
