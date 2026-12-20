@@ -2,6 +2,17 @@
 
 Regras e fluxo: [`RELEASING.md`](RELEASING.md).
 
+## 0.1.12-beta (20/12/2026)
+
+### Adicionado
+
+- `assetWithRange(request, env.ASSETS)` em `htsx/adapter-cloudflare`: serve vídeo e áudio do Static Assets com `Range` (206, 416, `If-Range`). Com intervalo, o arquivo é lido na memória do Worker (o Static Assets aceita até 25 MiB por arquivo). Se o Static Assets passar a responder 206, a resposta segue como veio.
+
+### Corrigido
+
+- Vídeo de `static/` publicado no Cloudflare não pulava para um trecho ainda não baixado: o Static Assets ignora `Range` e devolve o arquivo inteiro, então arrastar a linha do tempo voltava ao começo (no `dev`, com o Bun, funcionava). O `SKILL.md` mostra como passar a mídia pelo Worker só nesses caminhos.
+- Tipos: `controlslist` e `disableremoteplayback` em `<video>` e `<audio>`, e `disablepictureinpicture` em `<video>`.
+
 ## 0.1.11-beta (17/12/2026)
 
 ### Corrigido

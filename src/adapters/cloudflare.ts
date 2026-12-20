@@ -98,6 +98,44 @@ export function cloudflare<Env extends object = Record<string, unknown>>(app: Ap
   }
 }
 
+/**
+ * Arquivo do Static Assets com `Range`. O Static Assets da Cloudflare ignora `Range` e devolve o arquivo inteiro
+ * (200), então o `<video>` não pula para um trecho que ainda não baixou: ao arrastar a linha do tempo, ele volta
+ * para o começo, e o Safari pode nem tocar. Passe por aqui os arquivos de mídia, com o Worker antes dos assets
+ * nesses caminhos (`assets.run_worker_first`). Se o Static Assets já responder 206, a resposta segue como veio.
+ * Um intervalo por pedido (`bytes=0-99`, `bytes=100-`, `bytes=-100`). Vários intervalos, `If-Range` diferente da
+ * ETag ou arquivo comprimido voltam inteiros (200), como a especificação permite.
+ * O `env.ASSETS` não informa o tamanho (vem sem `Content-Length`), e o 206 precisa dele: com intervalo, o arquivo é
+ * lido na memória do Worker. O Static Assets aceita até 25 MiB por arquivo; mídia maior fica melhor no R2.
+ */
+export async function assetWithRange(request: Request, assets: AssetsFetcher): Promise<Response> {
+  const res = await assets.fetch(request)
+  if (res.status !== 200 || res.headers.has('content-encoding')) return res
+  const headers = new Headers(res.headers)
+  headers.set('accept-ranges', 'bytes')
+  const range = request.method === 'GET' ? /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range')?.trim() ?? '') : null
+  const ifRange = request.headers.get('if-range')
+  const etag = res.headers.get('etag')
+  const first = range?.[1] ? Number(range[1]) : NaN
+  const last = range?.[2] ? Number(range[2]) : NaN
+  // Sem intervalo, intervalo que não dá para ler (fim antes do começo, vários) ou If-Range vencido: arquivo inteiro, em stream.
+  if (!range || (!range[1] && !range[2]) || last < first || (ifRange !== null && (ifRange !== etag || ifRange.startsWith('W/')))) {
+    return new Response(res.body, { status: 200, headers })
+  }
+  const file = new Uint8Array(await res.arrayBuffer())
+  const size = file.byteLength
+  const start = range[1] ? first : Math.max(0, size - last)
+  const end = range[1] && range[2] ? Math.min(last, size - 1) : size - 1
+  headers.delete('content-length')
+  if (start > end) {
+    headers.set('content-range', `bytes */${size}`)
+    return new Response(null, { status: 416, headers })
+  }
+  headers.set('content-range', `bytes ${start}-${end}/${size}`)
+  headers.set('content-length', String(end - start + 1))
+  return new Response(file.subarray(start, end + 1), { status: 206, headers })
+}
+
 /** `event.platform` tipado. Lança erro fora do Cloudflare (ex.: no prerender do build). */
 export function cloudflarePlatform<Env = Record<string, unknown>>(event: Pick<RequestEvent, 'platform' | 'prerendering'>): CloudflarePlatform<Env> {
   const p = event.platform as Partial<CloudflarePlatform<Env>> | undefined
