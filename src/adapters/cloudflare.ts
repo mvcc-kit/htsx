@@ -105,64 +105,35 @@ export function cloudflare<Env extends object = Record<string, unknown>>(app: Ap
  * nesses caminhos (`assets.run_worker_first`). Se o Static Assets já responder 206, a resposta segue como veio.
  * Um intervalo por pedido (`bytes=0-99`, `bytes=100-`, `bytes=-100`). Vários intervalos, `If-Range` diferente da
  * ETag ou arquivo comprimido voltam inteiros (200), como a especificação permite.
+ * O `env.ASSETS` não informa o tamanho (vem sem `Content-Length`), e o 206 precisa dele: com intervalo, o arquivo é
+ * lido na memória do Worker. O Static Assets aceita até 25 MiB por arquivo; mídia maior fica melhor no R2.
  */
 export async function assetWithRange(request: Request, assets: AssetsFetcher): Promise<Response> {
   const res = await assets.fetch(request)
-  const length = res.headers.get('content-length')
-  const size = Number(length)
-  // Só arquivo inteiro, sem compressão e de tamanho conhecido aceita intervalo.
-  if (res.status !== 200 || !length || !Number.isSafeInteger(size) || res.headers.has('content-encoding')) return res
+  if (res.status !== 200 || res.headers.has('content-encoding')) return res
   const headers = new Headers(res.headers)
   headers.set('accept-ranges', 'bytes')
-  const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range')?.trim() ?? '')
+  const range = request.method === 'GET' ? /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range')?.trim() ?? '') : null
   const ifRange = request.headers.get('if-range')
   const etag = res.headers.get('etag')
   const first = range?.[1] ? Number(range[1]) : NaN
   const last = range?.[2] ? Number(range[2]) : NaN
-  // Sem intervalo, intervalo que não dá para ler (fim antes do começo, vários) ou If-Range vencido: arquivo inteiro.
+  // Sem intervalo, intervalo que não dá para ler (fim antes do começo, vários) ou If-Range vencido: arquivo inteiro, em stream.
   if (!range || (!range[1] && !range[2]) || last < first || (ifRange !== null && (ifRange !== etag || ifRange.startsWith('W/')))) {
     return new Response(res.body, { status: 200, headers })
   }
+  const file = new Uint8Array(await res.arrayBuffer())
+  const size = file.byteLength
   const start = range[1] ? first : Math.max(0, size - last)
   const end = range[1] && range[2] ? Math.min(last, size - 1) : size - 1
+  headers.delete('content-length')
   if (start > end) {
-    await res.body?.cancel()
     headers.set('content-range', `bytes */${size}`)
-    headers.delete('content-length')
     return new Response(null, { status: 416, headers })
   }
   headers.set('content-range', `bytes ${start}-${end}/${size}`)
   headers.set('content-length', String(end - start + 1))
-  return new Response(res.body && slice(res.body, start, end + 1), { status: 206, headers })
-}
-
-/** Os bytes [from, to) de um stream, sem guardar o arquivo na memória. Com tamanho fixo no Workers (Content-Length). */
-function slice(body: ReadableStream<Uint8Array>, from: number, to: number): ReadableStream<Uint8Array> {
-  const reader = body.getReader()
-  let pos = 0
-  const part = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) return controller.close()
-        const at = pos
-        pos += value.byteLength
-        if (pos <= from) continue
-        controller.enqueue(value.subarray(Math.max(0, from - at), Math.min(value.byteLength, to - at)))
-        if (pos >= to) {
-          controller.close()
-          await reader.cancel()
-        }
-        return
-      }
-    },
-    cancel: reason => reader.cancel(reason),
-  })
-  const Fixed = (globalThis as { FixedLengthStream?: new (n: number) => TransformStream<Uint8Array, Uint8Array> }).FixedLengthStream
-  if (!Fixed) return part
-  const fixed = new Fixed(to - from)
-  part.pipeTo(fixed.writable).catch(() => {})
-  return fixed.readable
+  return new Response(file.subarray(start, end + 1), { status: 206, headers })
 }
 
 /** `event.platform` tipado. Lança erro fora do Cloudflare (ex.: no prerender do build). */

@@ -6,7 +6,7 @@ Regras e fluxo: [`RELEASING.md`](RELEASING.md).
 
 ### Adicionado
 
-- `assetWithRange(request, env.ASSETS)` em `htsx/adapter-cloudflare`: serve vídeo e áudio do Static Assets com `Range` (206, 416, `If-Range`), em stream e com `Content-Length` fixo no Workers. Se o Static Assets passar a responder 206, a resposta segue como veio.
+- `assetWithRange(request, env.ASSETS)` em `htsx/adapter-cloudflare`: serve vídeo e áudio do Static Assets com `Range` (206, 416, `If-Range`). Com intervalo, o arquivo é lido na memória do Worker (o Static Assets aceita até 25 MiB por arquivo). Se o Static Assets passar a responder 206, a resposta segue como veio.
 
 ### Corrigido
 
