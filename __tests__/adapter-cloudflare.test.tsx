@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import path from 'node:path'
-import { cloudflare, cloudflarePlatform, type WorkerContext } from '../adapter-cloudflare'
+import { assetWithRange, cloudflare, cloudflarePlatform, type WorkerContext } from '../adapter-cloudflare'
 import { assetsFromDir, buildCloudflare, parseJsonc, validateWrangler } from '../adapter-cloudflare-build'
 import { VENDOR_PATH } from '../index'
 import { page } from '../testing'
@@ -144,3 +144,75 @@ describe('modo Cloudflare: Worker', () => {
   })
 })
 
+
+describe('modo Cloudflare: assetWithRange (vídeo e áudio do Static Assets)', () => {
+  const BYTES = Uint8Array.from({ length: 100_000 }, (_, i) => i % 251)
+  // Como o Static Assets: ignora Range e devolve o arquivo inteiro, em pedaços, com tamanho e ETag forte.
+  const assets = {
+    fetch: async (q: Request | string) => {
+      const req = typeof q === 'string' ? new Request(q) : q
+      if (req.headers.get('if-none-match') === '"v1"') return new Response(null, { status: 304, headers: { etag: '"v1"' } })
+      const chunks = [BYTES.subarray(0, 30_000), BYTES.subarray(30_000, 64_000), BYTES.subarray(64_000)]
+      const body = req.method === 'HEAD' ? null : new ReadableStream<Uint8Array>({ pull(c) { const n = chunks.shift(); n ? c.enqueue(n) : c.close() } })
+      return new Response(body, { headers: { 'content-type': 'video/mp4', 'content-length': String(BYTES.length), etag: '"v1"' } })
+    },
+  }
+  const get = (range?: string, extra: Record<string, string> = {}, method = 'GET') =>
+    assetWithRange(new Request('https://x/exemplos/a.mp4', { method, headers: { ...(range ? { range } : {}), ...extra } }), assets)
+
+  it('o meio do arquivo, atravessando pedaços: 206 só com os bytes pedidos', async () => {
+    const res = await get('bytes=29990-64009')
+    expect(res.status).toBe(206)
+    expect(res.headers.get('content-range')).toBe('bytes 29990-64009/100000')
+    expect(res.headers.get('content-length')).toBe('34020')
+    expect(res.headers.get('accept-ranges')).toBe('bytes')
+    expect(res.headers.get('content-type')).toBe('video/mp4')
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(BYTES.slice(29990, 64010))
+  })
+
+  it('do ponto até o fim, os últimos N bytes e fim além do arquivo', async () => {
+    const aberto = await get('bytes=99000-')
+    expect(aberto.headers.get('content-range')).toBe('bytes 99000-99999/100000')
+    expect(new Uint8Array(await aberto.arrayBuffer())).toEqual(BYTES.slice(99000))
+    const sufixo = await get('bytes=-10')
+    expect(sufixo.headers.get('content-range')).toBe('bytes 99990-99999/100000')
+    expect(new Uint8Array(await sufixo.arrayBuffer())).toEqual(BYTES.slice(99990))
+    const alem = await get('bytes=0-999999')
+    expect(alem.status).toBe(206)
+    expect(alem.headers.get('content-range')).toBe('bytes 0-99999/100000')
+  })
+
+  it('sem Range, com vários intervalos, intervalo invertido ou If-Range vencido: arquivo inteiro, avisando que aceita Range', async () => {
+    for (const res of [await get(), await get('bytes=0-1,5-6'), await get('bytes=9-3'), await get('bytes=0-9', { 'if-range': '"v0"' })]) {
+      expect(res.status).toBe(200)
+      expect(res.headers.get('accept-ranges')).toBe('bytes')
+      expect((await res.arrayBuffer()).byteLength).toBe(100_000)
+    }
+    expect((await get('bytes=0-9', { 'if-range': '"v1"' })).status).toBe(206)
+  })
+
+  it('começo além do fim → 416 com o tamanho; HEAD → 206 sem corpo; 304 e 404 passam como vieram', async () => {
+    const fora = await get('bytes=100000-')
+    expect(fora.status).toBe(416)
+    expect(fora.headers.get('content-range')).toBe('bytes */100000')
+    const head = await get('bytes=0-9', {}, 'HEAD')
+    expect(head.status).toBe(206)
+    expect(head.body).toBeNull()
+    expect((await get('bytes=0-9', { 'if-none-match': '"v1"' })).status).toBe(304)
+    const missing = await assetWithRange(new Request('https://x/nada.mp4', { headers: { range: 'bytes=0-9' } }), { fetch: async () => new Response('não', { status: 404 }) })
+    expect(missing.status).toBe(404)
+  })
+
+  it('arquivo comprimido ou sem tamanho: segue como veio (o intervalo seria do comprimido)', async () => {
+    const gz = await assetWithRange(new Request('https://x/a.txt', { headers: { range: 'bytes=0-9' } }), { fetch: async () => new Response('abc', { headers: { 'content-encoding': 'gzip', 'content-length': '3' } }) })
+    expect(gz.status).toBe(200)
+    expect(gz.headers.get('accept-ranges')).toBeNull()
+    const semTamanho = await assetWithRange(new Request('https://x/a.mp4', { headers: { range: 'bytes=0-9' } }), { fetch: async () => new Response(new ReadableStream()) })
+    expect(semTamanho.status).toBe(200)
+  })
+
+  it('se o Static Assets já responder 206, a resposta segue intacta', async () => {
+    const parcial = new Response('0123456789', { status: 206, headers: { 'content-range': 'bytes 0-9/100', 'content-length': '10' } })
+    expect(await assetWithRange(new Request('https://x/a.mp4', { headers: { range: 'bytes=0-9' } }), { fetch: async () => parcial })).toBe(parcial)
+  })
+})

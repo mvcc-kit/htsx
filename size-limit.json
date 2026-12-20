@@ -12,7 +12,7 @@
     "motivo": "03/11/2026: núcleo do app + /meta + parciais, event.htmx, ETag, limites e redirecionamento htmx = cerca de 29.000 bytes; vai para o Worker"
   },
   "adapter-cloudflare.ts": {
-    "maxBytes": 4000,
-    "motivo": "02/11/2026: runtime do Worker sem o app = 3.214 bytes"
+    "maxBytes": 5200,
+    "motivo": "20/12/2026: runtime do Worker + assetWithRange (Range para vídeo e áudio do Static Assets) = 4.956 bytes; folga de ~5%"
   }
 }
