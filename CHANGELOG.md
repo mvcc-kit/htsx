@@ -2,6 +2,24 @@
 
 Regras e fluxo: [`RELEASING.md`](RELEASING.md).
 
+## 0.1.14-beta (26/12/2026)
+
+### Adicionado
+
+- `NativeDialog` e `NativeMenu` em `htsx/primitives`: diálogo e lista de ações só com recursos do navegador, com CSP sem `unsafe-eval`. A página deixa de baixar o Alpine e o plugin `focus` (81.986 bytes) se nada mais usar os dois. `NativeDialogFallback` cobre navegador sem `commandfor` ou `closedby`.
+- `<Head speculationRules>` e `<Navigation speculationRules>`: o próprio navegador pré-carrega os links (Speculation Rules), com as mesmas exclusões do pré-carregamento do htsx. Desligado por padrão.
+- `Image`: `widths` e `buildSrc` geram o `srcset`.
+- `sseResponse(gen, { heartbeatMs })`: manda um comentário no intervalo, para proxy e CDN não cortarem um fluxo parado.
+- Tipos: `closedby` em `<dialog>`.
+
+### Melhorado
+
+- `<Image priority>` põe um `<link rel="preload">` no `<head>`, com o mesmo `srcset`, `sizes` e `crossorigin` da imagem. Dentro de `<picture>`, troque `priority` por `loading="eager" fetchpriority="high"`: o preload baixaria também a imagem que o `<source>` substitui.
+
+### Corrigido
+
+- `sseResponse` com `signal` já abortado fecha na hora. Antes, o gerador rodava assim mesmo.
+
 ## 0.1.13-beta (26/12/2026)
 
 ### Adicionado
