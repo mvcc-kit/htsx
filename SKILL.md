@@ -542,6 +542,26 @@ export const html = await renderToString(() => (
 ))
 ```
 
+**Sem Alpine:** `NativeDialog` e `NativeMenu` usam só o navegador (`<dialog>`, `commandfor` e a Popover API), então servem com CSP sem `unsafe-eval` e a página não baixa o Alpine. `NativeMenu` é uma lista de ações percorrida com Tab, sem setas; para setas, use `Menu`. Sem CSS seu, o menu abre no centro da tela. Ponha `<NativeDialogFallback nonce={nonce} />` uma vez na página para navegador sem `commandfor` ou `closedby`.
+
+```tsx
+import { renderToString } from 'htsx'
+import { NativeDialog, NativeDialogFallback, NativeMenu } from 'htsx/primitives'
+
+export const html = await renderToString(() => (
+  <>
+    <NativeDialog id="delete" triggerLabel="Apagar" title="Apagar o item?" closeLabel="Cancelar">
+      <button hx-delete="/items/1">Apagar de vez</button>
+    </NativeDialog>
+    <NativeMenu id="actions" triggerLabel="Ações" items={[
+      { label: 'Editar', href: '/edit' },
+      { label: 'Arquivar', 'hx-post': '/archive', 'hx-target': '#list' },
+    ]} />
+    <NativeDialogFallback />
+  </>
+))
+```
+
 Escolher um `MenuItem` fecha o menu sem trocar o `$click` ou o `hx-*` do app. Para animar a saída, passe `x-transition` (ou classes com `data-state`) no `DialogContent`, `DialogOverlay` e `MenuContent`.
 
 ---
@@ -824,7 +844,11 @@ Largura e altura obrigatórias, para a página não pular; carregamento adiado p
 import { Image } from '{{PKG}}'
 
 export const hero = <Image src="/capa.webp" alt="Capa" width={1200} height={630} priority />
+export const photo = <Image src="/foto.webp" alt="Foto" width={1200} height={630} widths={[400, 800, 1200]} sizes="100vw" />
 ```
+
+- `priority` também põe um `<link rel="preload">` no `<head>`. Dentro de `<picture>`, use `loading="eager" fetchpriority="high"` no lugar: o preload baixaria também a imagem que o `<source>` troca.
+- `widths` gera o `srcset` com `?w=<largura>`; `buildSrc` muda o formato da URL. O htsx não redimensiona: quem serve a imagem precisa atender a essas URLs.
 
 ---
 
@@ -877,6 +901,7 @@ Continua sendo responsabilidade do app:
 Continua sendo navegação real: scripts, Alpine, voltar e histórico não mudam. Em navegador sem suporte, a página só abre sem animação; o Chrome e o Safari 18.2+ animam.
 
 - **Link GET com efeito colateral precisa de `data-no-prefetch`.** `/logout`, `/signout` e `/sair` já ficam de fora. O pré-carregamento faz o GET antes do clique. Links com `hx-get`, dentro de `hx-boost`, de outra origem, com `target` ou `download` já ficam de fora.
+- **Speculation Rules:** `<Head speculationRules>` (ou em `<Navigation>`) deixa o próprio navegador pré-carregar, com as mesmas exclusões acima; `excludePaths: ['/carrinho/*']` soma outras. Desligado por padrão. Sem suporte no navegador, vale o pré-carregamento do htsx. Com CSP, passe `nonce`. `prerender: true` também executa os scripts da página antes do clique, inclusive os de métricas de visita.
 - Com `base` (ou `vendor` em `head()`), o CSS e o JS vêm de arquivos, para CSP sem `unsafe-inline`. Os adaptadores servem `VENDOR_PATH`; pasta própria serve `NAVIGATION_FILES`. Sem `base`, saem embutidos, com o `nonce` informado.
 - Site sem Alpine nem htmx: `staticAdapter({ vendor: 'navigation' })` (ou `buildStatic(app, { vendor: 'navigation' })`) copia só esses dois arquivos; `cloudflareAdapter({ vendor: 'navigation' })` faz o mesmo no Worker.
 - Cache longo no CSS e no JS do projeto: depois de gerar tudo, `await fingerprintAssets('build', ['/styles.css', '/app.js'])`, de `{{PKG}}/adapter-static`. Os arquivos vão para `/_htsx/assets/` com o hash no nome e os HTML são atualizados; no host, dê a essa pasta `Cache-Control: public, max-age=31536000, immutable`. Só troca `href` e `src` nos HTML, e recusa arquivo que nenhum HTML cita.
@@ -1036,6 +1061,8 @@ export function progress(req: Request): Response {
 }
 // Cliente: <div hx-ext="sse" sse-connect="/progress" sse-swap="done"></div>
 ```
+
+Fluxo que fica parado por muito tempo: `sseResponse(gen, { heartbeatMs: 15000 })` manda um comentário nesse intervalo, para proxy e CDN não cortarem a conexão. O navegador ignora o comentário.
 
 ---
 

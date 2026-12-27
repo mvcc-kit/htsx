@@ -1,7 +1,7 @@
 // O que a pessoa percebe: redirecionamento, leitor de tela, carregamento, envio duplo, e o que ajuda quem programa.
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import path from 'node:path'
-import { Image, renderToString } from '../index'
+import { Image, renderPage, renderToString } from '../index'
 import { Head, Outlet, Title } from '../meta'
 import { defineApp, fail, href, partial, redirect, route, type StandardSchema } from '../kit'
 import { fileServer } from '../src/build/files'
@@ -53,6 +53,20 @@ describe('Image', () => {
   it('adia por padrão, e priority inverte', async () => {
     expect(await renderToString(() => <Image src="/a.webp" alt="A" width={10} height={20} />)).toBe('<img loading="lazy" decoding="async" src="/a.webp" alt="A" width="10" height="20">')
     expect(await renderToString(() => <Image src="/a.webp" alt="" width={10} height={20} priority />)).toContain('loading="eager" decoding="async" fetchpriority="high"')
+  })
+
+  it('widths gera srcset; srcset escrito à mão sai como veio', async () => {
+    const size = { alt: '', width: 10, height: 20 }
+    expect(await renderToString(() => <Image src="/a b.webp?v=1" widths={[400, 800]} sizes="100vw" {...size} />)).toContain('srcset="/a%20b.webp?v=1&amp;w=400 400w, /a%20b.webp?v=1&amp;w=800 800w"')
+    expect(await renderToString(() => <Image src="/a.webp" widths={[400]} buildSrc={(src, w) => `/cdn/w=${w},q=80${src}`} {...size} />)).toContain('srcset="/cdn/w=400,q=80/a.webp 400w"')
+    expect(await renderToString(() => <Image src="/a.webp" srcset="/a.webp, /b.webp 2x" {...size} />)).toContain('srcset="/a.webp, /b.webp 2x"')
+  })
+
+  it('priority põe um preload no <head>, com as mesmas opções da imagem', async () => {
+    const Hero = () => <Image src="/a.webp" alt="" width={10} height={20} priority srcset="/a.webp, /b.webp 2x" crossorigin="anonymous" />
+    const page = await renderPage(() => <html><head></head><body><Image src="/c.webp" alt="" width={1} height={1} /><Hero /><Hero /></body></html>)
+    expect(page.match(/<link[^>]+>/g)).toEqual(['<link rel="preload" as="image" href="/a.webp" fetchpriority="high" imagesrcset="/a.webp, /b.webp 2x" crossorigin="anonymous">'])
+    expect(page.indexOf('rel="preload"')).toBeLessThan(page.indexOf('</head>'))
   })
 })
 

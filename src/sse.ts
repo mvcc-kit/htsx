@@ -56,11 +56,15 @@ export interface SseResponseOpts {
   headers?: Record<string, string>
   /** Abort signal opcional pra cancelar o stream. */
   signal?: AbortSignal
+  /** Intervalo em ms para enviar comentário `: keepalive` (evita corte de proxies/CDNs). Desligado se omitido ou <= 0. */
+  heartbeatMs?: number
 }
+
+const HEARTBEAT_FRAME = new TextEncoder().encode(': keepalive\n\n')
 
 /**
  * Cria uma Response SSE a partir de um async generator de frames.
- * Cleanup garantido em erro / cancel.
+ * Cleanup garantido em erro / cancel / abort.
  */
 export function sseResponse(
   generator: () => AsyncGenerator<string> | AsyncIterable<string>,
@@ -68,23 +72,58 @@ export function sseResponse(
 ): Response {
   const encoder = new TextEncoder()
   const iterator = generator()[Symbol.asyncIterator]()
+  const heartbeatMs = opts.heartbeatMs !== undefined && Number.isFinite(opts.heartbeatMs) && opts.heartbeatMs > 0
+    ? opts.heartbeatMs
+    : 0
+  let timer: ReturnType<typeof setInterval> | undefined
+  let closed = false
+
+  const cleanup = () => {
+    if (closed) return
+    closed = true
+    if (timer !== undefined) {
+      clearInterval(timer)
+      timer = undefined
+    }
+  }
+
   // Encerra o gerador, para o `finally` dele rodar quando o cliente sair.
-  const stop = () => iterator.return?.().then(() => {}, () => {})
+  const stop = () => {
+    cleanup()
+    return iterator.return?.().then(() => {}, () => {})
+  }
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
+      if (opts.signal?.aborted) {
+        void stop()
+        try { controller.close() } catch {}
+        return
+      }
       opts.signal?.addEventListener('abort', () => {
         void stop()
         try { controller.close() } catch {}
       }, { once: true })
+      if (heartbeatMs > 0) {
+        timer = setInterval(() => {
+          if (closed) return
+          try { controller.enqueue(HEARTBEAT_FRAME) } catch { void stop() }
+        }, heartbeatMs)
+        ;(timer as { unref?: () => void }).unref?.()
+      }
     },
     async pull(controller) {
       try {
         const { done, value } = await iterator.next()
-        if (opts.signal?.aborted) return
-        if (done) controller.close()
-        else controller.enqueue(encoder.encode(value))
+        if (closed || opts.signal?.aborted) return
+        if (done) {
+          cleanup()
+          controller.close()
+        } else {
+          controller.enqueue(encoder.encode(value))
+        }
       } catch (err) {
+        cleanup()
         try { controller.error(err) } catch {}
       }
     },

@@ -6,7 +6,7 @@
  * abre sem animação.
  */
 import { HtmlSafeString, raw } from './jsx-runtime'
-import { escapeAttr } from './escape'
+import { escapeAttr, safeJson } from './escape'
 
 /** Transição entre páginas, respeitando quem pediu menos movimento, e o `x-cloak` do Alpine. */
 export const navigationCss = '@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}'
@@ -34,6 +34,7 @@ export const navigationCss = '@media (prefers-reduced-motion:no-preference){@vie
  * Baixa antes o HTML do link, ao passar o mouse, focar ou tocar. Fica de fora: outra origem,
  * `target`, `download`, `hx-get`, link com boost sem `<Outlet preload>` (seriam dois downloads) e `data-no-prefetch`, que todo link GET
  * com efeito colateral (como `/logout`) precisa ter. Respeita economia de dados e rede 2G.
+ * Com Speculation Rules na página e suporte no navegador, só os links com boost ficam aqui.
  */
 export const navigationJs = `(function(){
 var d=document,c=navigator.connection,seen={},timer,alpine,self=d.currentScript,nonce=self&&self.nonce;
@@ -88,6 +89,7 @@ if(x.xhr&&(x.xhr.status===400||x.xhr.status===422)){var bad=d.querySelector('[ar
 if(r.boosted&&r.verb==='get')arrived()});
 d.addEventListener('htmx:historyRestore',arrived);
 d.addEventListener('htmx:beforeHistoryUpdate',function(e){var r=e.detail.requestConfig;if(r&&r.htsxUrl)e.detail.history.path=r.htsxUrl});
+var native=HTMLScriptElement.supports&&HTMLScriptElement.supports('speculationrules')&&d.querySelector('script[type=speculationrules]');
 if(c&&(c.saveData||/2g/.test(c.effectiveType||'')))return;
 var probe=d.createElement('link');
 if(!probe.relList||!probe.relList.supports||!probe.relList.supports('prefetch'))return;
@@ -98,6 +100,7 @@ var u=new URL(a.href);if(u.origin!==location.origin||/\\/(?:log-?out|sign-?out|s
 u.hash='';if(u.href===location.href.split('#')[0])return;
 var b=a.closest('[hx-boost]'),href=u.href;
 if(b&&b.getAttribute('hx-boost')!=='false'){var m=partialsMeta();if(!m||!m.dataset.preload)return;href=u.origin+m.content+u.pathname+u.search}
+else if(native)return;
 if(seen[href])return;seen[href]=1;
 var l=d.createElement('link');l.rel='prefetch';l.href=href;d.head.appendChild(l)}
 d.addEventListener('mouseover',function(e){var a=anchor(e);clearTimeout(timer);if(a)timer=setTimeout(function(){fetchLink(a)},65)},{passive:true});
@@ -111,6 +114,38 @@ export const NAVIGATION_FILES = {
   'htsx-nav.js': navigationJs,
 } as const
 
+export type SpeculationEagerness = 'immediate' | 'eager' | 'moderate' | 'conservative'
+
+export interface SpeculationRulesOpts {
+  /** Quando baixar. Padrão `'moderate'`: ao passar o mouse ou tocar. */
+  eagerness?: SpeculationEagerness
+  /** Também desenha a página antes do clique, com `eagerness` `'conservative'`. Executa os scripts dela, inclusive métricas de visita. */
+  prerender?: boolean
+  /** Outros caminhos de fora, como `/carrinho/*`. */
+  excludePaths?: readonly string[]
+}
+
+// Os mesmos links que `navigationJs` deixa de fora: pedir um deles antes do clique encerraria a sessão.
+const LOGOUT_PATHS = ['logout', 'log-out', 'signout', 'sign-out', 'sair']
+  .flatMap(word => ['', '/*'].flatMap(before => [`${before}/${word}`, `${before}/${word}/*`]))
+const EXCLUDED_LINKS = '[data-no-prefetch], [data-no-prefetch] *, [download], [target]:not([target=_self]), [hx-get], [hx-boost=true], [hx-boost=true] *'
+
+/** `<script type="speculationrules">`: o próprio navegador pré-carrega os links da página. */
+export function speculationRulesTag(opts: SpeculationRulesOpts = {}, nonce?: string): string {
+  const where = {
+    and: [
+      { href_matches: '/*' },
+      { not: { href_matches: [...LOGOUT_PATHS, ...(opts.excludePaths ?? [])] } },
+      { not: { selector_matches: EXCLUDED_LINKS } },
+    ],
+  }
+  const rules = {
+    prefetch: [{ where, eagerness: opts.eagerness ?? 'moderate' }],
+    ...(opts.prerender ? { prerender: [{ where, eagerness: 'conservative' }] } : {}),
+  }
+  return `<script type="speculationrules"${nonce ? ` nonce="${escapeAttr(nonce)}"` : ''}>${safeJson(rules)}</script>`
+}
+
 export interface NavigationOpts {
   /** Pasta que serve `NAVIGATION_FILES` (ex.: `VENDOR_PATH`). Sem ela, o CSS e o JS saem embutidos na página. */
   base?: string
@@ -118,16 +153,19 @@ export interface NavigationOpts {
   nonce?: string
   /** A página usa htmx: as trocas dele ganham a mesma transição. */
   htmx?: boolean
+  /** O navegador pré-carrega os links por conta própria (Speculation Rules). Sem suporte, vale o pré-carregamento do htsx. */
+  speculationRules?: boolean | SpeculationRulesOpts
 }
 
 export function navigationTags(opts: NavigationOpts = {}): string {
   const nonce = opts.nonce ? ` nonce="${escapeAttr(opts.nonce)}"` : ''
   const config = opts.htmx ? `<meta name="htmx-config" content='{"globalViewTransitions":true}'>` : ''
+  const spec = opts.speculationRules ? speculationRulesTag(opts.speculationRules === true ? {} : opts.speculationRules, opts.nonce) : ''
   if (opts.base === undefined) {
-    return `${config}<style${nonce}>${navigationCss}</style><script${nonce}>${navigationJs}</script>`
+    return `${config}${spec}<style${nonce}>${navigationCss}</style><script${nonce}>${navigationJs}</script>`
   }
   const base = escapeAttr(opts.base)
-  return `${config}<link rel="stylesheet" href="${base}htsx-nav.css"><script defer src="${base}htsx-nav.js"${nonce}></script>`
+  return `${config}${spec}<link rel="stylesheet" href="${base}htsx-nav.css"><script defer src="${base}htsx-nav.js"${nonce}></script>`
 }
 
 /** Para o `<head>` em JSX: `<Navigation base={VENDOR_PATH} />`. */

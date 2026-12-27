@@ -107,7 +107,7 @@ interface ElementAttrs {
   data: { value?: N }
   del: { cite?: S; datetime?: S }
   details: { open?: B; name?: S }
-  dialog: { open?: B }
+  dialog: { open?: B; closedby?: 'any' | 'closerequest' | 'none' }
   embed: SizeAttrs & { src?: S; type?: S }
   fieldset: FormControlAttrs
   form: {

@@ -4,7 +4,7 @@ import pins from '../vendor/pins.json'
 
 // sha256 de `navigationCss + navigationJs`: sem importar os textos, que não precisam ir para o Worker.
 // Conferido em __tests__/navigation.test.tsx; se mudar, o caminho muda e o cache immutable não fica velho.
-export const NAVIGATION_SHA256 = 'd7f86e6b4762d506a272a3fe994759fbdcdd8135e060aab6c7f470aadb2e6dfc'
+export const NAVIGATION_SHA256 = 'af9af625877a7be4f3f2f50c17af847891e1d6a136c0a16de90a36403ba07d92'
 
 function fnv1a(s: string): string {
   let h = 0x811c9dc5

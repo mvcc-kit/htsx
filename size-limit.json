@@ -1,7 +1,7 @@
 {
   "index.ts": {
-    "maxBytes": 36000,
-    "motivo": "03/11/2026: núcleo + Navigation (acessibilidade, envio duplo, indicador) + CSP e coletor de /meta = cerca de 34.000 bytes; folga de ~5%"
+    "maxBytes": 39000,
+    "motivo": "26/12/2026: núcleo + Navigation + CSP e /meta + Speculation Rules, srcset e preload de Image e heartbeat do SSE = 37.174 bytes; folga de ~5%"
   },
   "store.ts": {
     "maxBytes": 1500,

@@ -109,6 +109,34 @@ describe('sseResponse', () => {
     expect(caught).toBeTruthy()
   })
 
+  it('heartbeatMs manda comentário enquanto o gerador espera, e para ao fechar', async () => {
+    let release = () => {}
+    let finished = false
+    const reader = sseResponse(async function* () {
+      try {
+        yield sseEvent('a')
+        await new Promise<void>(resolve => { release = resolve })
+        yield sseEvent('b')
+      } finally { finished = true }
+    }, { heartbeatMs: 5 }).body!.getReader()
+    const next = async () => new TextDecoder().decode((await reader.read()).value)
+    expect(await next()).toContain('data: a')
+    expect(await next()).toBe(': keepalive\n\n')
+    release()
+    let frame = await next()
+    while (frame.startsWith(':')) frame = await next()
+    expect(frame).toContain('data: b')
+    while (!(await reader.read()).done) { /* esvazia */ }
+    expect(finished).toBe(true)
+  })
+
+  it('sinal já abortado fecha sem rodar o gerador', async () => {
+    let ran = false
+    const res = sseResponse(async function* () { ran = true; yield sseEvent('a') }, { signal: AbortSignal.abort(), heartbeatMs: 5 })
+    expect(await res.text()).toBe('')
+    expect(ran).toBe(false)
+  })
+
   it('abort signal interrompe o stream', async () => {
     const controller = new AbortController()
     let yielded = 0

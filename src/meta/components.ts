@@ -1,7 +1,7 @@
 // Componentes de /meta. As regras estão em ./logic; aqui só se gera o HTML e se entrega ao coletor.
 import { alpineFiles, alpineTags, htmxTags, type AlpineOpts, type HtmxOpts } from '../head'
 import { HtmlSafeString, jsx, raw, toHtml } from '../jsx-runtime'
-import { navigationTags, type NavigationOpts } from '../navigation'
+import { navigationTags, speculationRulesTag, type NavigationOpts, type SpeculationRulesOpts } from '../navigation'
 import { escapeAttr } from '../escape'
 import type { Children } from '../jsx-types'
 import { collect, isCollecting } from './collector'
@@ -53,6 +53,8 @@ export interface HeadProps {
   alpine?: boolean | Pick<AlpineOpts, 'plugins' | 'version'>
   /** Transição e pré-carregamento. Padrão `true`. */
   navigation?: boolean
+  /** Pré-carregamento feito pelo navegador (Speculation Rules). Com CSP, passe `nonce`. */
+  speculationRules?: boolean | SpeculationRulesOpts
   /** Pasta que serve Alpine, htmx e a navegação. Padrão `VENDOR_PATH`. */
   vendor?: string
   nonce?: string
@@ -72,6 +74,7 @@ export function Head(props: HeadProps = {}): Rendered {
       Meta({ charset: 'utf-8' }),
       Meta({ name: 'viewport', content: 'width=device-width, initial-scale=1' }),
       props.navigation === false ? null : Navigation({ base: vendor, nonce }),
+      props.speculationRules ? place('speculation', raw(speculationRulesTag(props.speculationRules === true ? {} : props.speculationRules, nonce))) : null,
       config ? Htmx({ vendor, nonce, config, defer: true }) : null,
       // Com a navegação ligada, o Alpine só é baixado quando a página usa: é ela que carrega.
       alpine && props.navigation !== false
