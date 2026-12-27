@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { brotliDecompressSync } from 'node:zlib'
 import path from 'node:path'
 import { navigationJs, renderPage, sseEvent, sseResponse, VENDOR_PATH } from '../index'
 import { Head, Outlet, Title } from '../meta'
@@ -10,7 +11,7 @@ import { buildStatic } from '../adapter-static'
 import { fileServer } from '../src/build/files'
 import { etagMatches, weakEtag } from '../src/app/etag'
 import { serve } from '../adapter-bun'
-import { acceptsGzip, isCompressible } from '../src/adapters/compression'
+import { isCompressible, LruCache, negotiateEncoding } from '../src/adapters/compression'
 import { findChrome, open, type App } from '../testing'
 
 describe('Alpine sob demanda', () => {
@@ -184,11 +185,24 @@ describe('modo Bun: compressão', () => {
   })
 
   it('entende Accept-Encoding', () => {
-    expect(acceptsGzip('gzip, deflate, br')).toBe(true)
-    expect(acceptsGzip('GZIP;q=0.5')).toBe(true)
-    expect(acceptsGzip('gzip;q=0')).toBe(false)
-    expect(acceptsGzip('br')).toBe(false)
-    expect(acceptsGzip(null)).toBe(false)
+    expect(negotiateEncoding('gzip, deflate, br')).toBe('br')
+    expect(negotiateEncoding('GZIP;q=0.5')).toBe('gzip')
+    expect(negotiateEncoding('br;q=0.5, gzip')).toBe('gzip')
+    expect(negotiateEncoding('br;q=0, *')).toBe('gzip')
+    expect(negotiateEncoding('gzip;q=0')).toBeNull()
+    expect(negotiateEncoding('br;q=0, gzip;q=0')).toBeNull()
+    expect(negotiateEncoding('deflate')).toBeNull()
+    expect(negotiateEncoding(null)).toBeNull()
+  })
+
+  it('LruCache tira o menos usado', () => {
+    const lru = new LruCache<string, number>(2)
+    lru.set('a', 1)
+    lru.set('b', 2)
+    expect(lru.get('a')).toBe(1)
+    lru.set('c', 3)
+    expect(lru.get('b')).toBeUndefined()
+    expect([lru.get('a'), lru.get('c')]).toEqual([1, 3])
   })
 
   describe('no servidor', () => {
@@ -217,6 +231,15 @@ describe('modo Bun: compressão', () => {
       const bytes = new Uint8Array(await res.arrayBuffer())
       expect(bytes.byteLength).toBeLessThan(500)
       expect(new TextDecoder().decode(Bun.gunzipSync(bytes))).toContain(big)
+    })
+
+    it('Brotli e gzip do mesmo conteúdo não se misturam no cache', async () => {
+      for (const encoding of ['br', 'gzip', 'br']) {
+        const res = await get('/site.css', { 'accept-encoding': encoding })
+        expect(res.headers.get('content-encoding')).toBe(encoding)
+        const bytes = new Uint8Array(await res.arrayBuffer())
+        expect((encoding === 'br' ? brotliDecompressSync(bytes) : Buffer.from(Bun.gunzipSync(bytes))).toString()).toStartWith('a{}')
+      }
     })
 
     it('resposta pequena, cliente sem gzip e SSE não comprimem', async () => {

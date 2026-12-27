@@ -14,7 +14,7 @@ import { HTML_CONTENT_TYPE, HTMX_VARY, htmlResponse, mergeHeaders, withCookies, 
 import { partialNameFromQuery } from './partial-logic'
 import { ActionFailure, HttpError, Redirect } from './errors'
 import { createCookies, type Cookies } from './cookies'
-import { compareRoutes, matchRoute, parseRouteId, type ParamMatcher, type ParamsOf, type ParsedRoute } from './routing'
+import { compareRoutes, createRouteTree, matchRouteTree, parseRouteId, type ParamMatcher, type ParamsOf, type ParsedRoute } from './routing'
 import type { Children } from '../jsx-types'
 
 type MaybePromise<T> = T | Promise<T>
@@ -204,17 +204,11 @@ export function defineApp(options: AppOptions): App {
     }
   }
 
-  // rotas sem parâmetro: busca direta, sem testar expressões regulares
-  const fixed = new Map(routes.filter(r => r.parsed.params.length === 0).map(r => [encodeURI(r.id), r]))
+  // rotas fixas em Map O(1) e dinâmicas indexadas pelo 1º segmento estático
+  const tree = createRouteTree(routes)
 
   function find(pathname: string): { route: Route; params: Record<string, string> } | null {
-    const exact = fixed.get(pathname)
-    if (exact) return { route: exact, params: {} }
-    for (const r of routes) {
-      const params = matchRoute(r.parsed, pathname, matchers)
-      if (params) return { route: r, params }
-    }
-    return null
+    return matchRouteTree(tree, pathname, matchers)
   }
 
   async function errorResponse(event: RequestEvent, status: number, message: string, headers: Headers): Promise<Response> {

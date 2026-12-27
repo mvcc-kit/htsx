@@ -146,3 +146,69 @@ export function href<const Id extends string>(id: Id, ...args: HrefArgs<Id>): st
   }
   return resolveRoute(parsed, (args[0] ?? {}) as Record<string, string | undefined>)
 }
+
+/** Extrai o primeiro segmento do pathname sem alocar array via split(). */
+export function firstSegment(pathname: string): string {
+  if (pathname.length <= 1) return ''
+  const slash = pathname.indexOf('/', 1)
+  return slash === -1 ? pathname.slice(1) : pathname.slice(1, slash)
+}
+
+export interface RouteTree<T extends { readonly id: string; readonly parsed: ParsedRoute }> {
+  fixed: Map<string, T>
+  byFirst: Map<string, T[]>
+  fallback: T[]
+}
+
+/** Indexa rotas fixas em Map O(1) e dinâmicas pelo 1º segmento estático, preservando compareRoutes. */
+export function createRouteTree<T extends { readonly id: string; readonly parsed: ParsedRoute }>(
+  sortedRoutes: readonly T[],
+): RouteTree<T> {
+  const fixed = new Map<string, T>()
+  const byFirst = new Map<string, T[]>()
+  const fallback: T[] = []
+
+  for (const r of sortedRoutes) {
+    if (r.parsed.params.length === 0) {
+      fixed.set(encodeURI(r.id), r)
+      continue
+    }
+    const seg = firstSegment(r.id)
+    if (seg.length > 0 && !seg.includes('[') && !seg.includes(']')) {
+      const key = encodeURI(seg)
+      let bucket = byFirst.get(key)
+      if (!bucket) { bucket = []; byFirst.set(key, bucket) }
+      bucket.push(r)
+    } else {
+      fallback.push(r)
+    }
+  }
+  return { fixed, byFirst, fallback }
+}
+
+/** Busca na árvore de rotas em O(1) no primeiro segmento (inclusive para 404s). */
+export function matchRouteTree<T extends { readonly id: string; readonly parsed: ParsedRoute }>(
+  tree: RouteTree<T>,
+  pathname: string,
+  matchers: Record<string, ParamMatcher>,
+): { route: T; params: Record<string, string> } | null {
+  const exact = tree.fixed.get(pathname)
+  if (exact) return { route: exact, params: {} }
+
+  const seg = firstSegment(pathname)
+  if (seg.length > 0) {
+    const bucket = tree.byFirst.get(seg)
+    if (bucket) {
+      for (const r of bucket) {
+        const params = matchRoute(r.parsed, pathname, matchers)
+        if (params) return { route: r, params }
+      }
+    }
+  }
+
+  for (const r of tree.fallback) {
+    const params = matchRoute(r.parsed, pathname, matchers)
+    if (params) return { route: r, params }
+  }
+  return null
+}

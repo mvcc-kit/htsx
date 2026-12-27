@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { compareRoutes, matchRoute, parseRouteId, resolveRoute, type ParamsOf } from '../src/app/routing'
+import { compareRoutes, createRouteTree, matchRoute, matchRouteTree, parseRouteId, resolveRoute, type ParamsOf } from '../src/app/routing'
 
 const m = (id: string, path: string, matchers = {}) => matchRoute(parseRouteId(id), path, matchers)
 
@@ -36,6 +36,24 @@ describe('rotas no formato do SvelteKit', () => {
   it('ordem: fixa > matcher > parâmetro > opcional > rest', () => {
     const ids = ['/[...rest]', '/[slug]', '/about', '/[id=int]', '/[[x]]']
     expect(ids.map(parseRouteId).sort(compareRoutes).map(r => r.id)).toEqual(['/about', '/[id=int]', '/[slug]', '/[[x]]', '/[...rest]'])
+  })
+
+  it('a busca indexada acha a mesma rota que testar todas em ordem', () => {
+    const segments = ['a', 'olá', '[x]', '[n=int]', '[[y]]', '[...z]']
+    const ids = ['/', ...segments.map(s => `/${s}`), ...segments.flatMap(s => segments.filter(t => t !== s || s === 'a').map(t => `/${s}/${t}`))]
+    const routes = ids.map(id => ({ id, parsed: parseRouteId(id) })).sort((p, q) => compareRoutes(p.parsed, q.parsed))
+    const parts = ['a', 'ol%C3%A1', '1', 'b', '', '%zz']
+    const paths = ['/', ...parts.map(p => `/${p}`), ...parts.flatMap(p => parts.map(q => `/${p}/${q}`)), '/a/b/c', '/b/c/d']
+    const matchers = { int: (v: string) => /^\d+$/.test(v) }
+    // Com todas as rotas e sem as que casam com quase tudo, para chegar também ao 404.
+    for (const table of [routes, routes.filter(r => !/\[(\.\.\.|\[)/.test(r.id)), routes.filter(r => r.id.startsWith('/a'))]) {
+      const tree = createRouteTree(table)
+      for (const path of paths) {
+        const expected = table.map(r => ({ route: r, params: matchRoute(r.parsed, path, matchers) })).find(r => r.params)
+        expect([path, matchRouteTree(tree, path, matchers)?.route.id]).toEqual([path, expected?.route.id])
+        expect(matchRouteTree(tree, path, matchers)?.params).toEqual(expected?.params ?? undefined)
+      }
+    }
   })
 
   it('resolveRoute monta a URL a partir dos parâmetros', () => {

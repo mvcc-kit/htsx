@@ -1,9 +1,10 @@
 // Modo servidor Bun: Bun.serve com o app, a pasta static/ e o vendor (Alpine/htmx com cache immutable).
 import path from 'node:path'
+import { brotliCompressSync, constants as zlibConstants } from 'node:zlib'
 import type { App, Platform } from '../app/app'
 import { fileServer } from '../build/files'
 import { injectLiveReload, LIVE_RELOAD_PATH, type LiveReload } from '../build/live-reload'
-import { acceptsGzip, isCompressible, MAX_COMPRESS_BYTES, MIN_COMPRESS_BYTES } from './compression'
+import { type ContentEncoding, isCompressible, LruCache, MAX_COMPRESS_BYTES, MIN_COMPRESS_BYTES, negotiateEncoding } from './compression'
 
 export interface BunServeOptions {
   port?: number
@@ -22,7 +23,7 @@ export interface BunServeOptions {
   idleTimeout?: number
   /** Só o `dev`: recarrega o navegador e mostra a pilha do erro. */
   dev?: LiveReload
-  /** Comprime HTML, CSS, JS e JSON com gzip. Padrão `true`; `false` se um proxy já comprime. */
+  /** Comprime HTML, CSS, JS e JSON com Brotli ou gzip. Padrão `true`; `false` se um proxy já comprime. */
   compress?: boolean
 }
 
@@ -68,33 +69,35 @@ async function withLiveReload(res: Response, req: Request): Promise<Response> {
 }
 
 // O mesmo conteúdo não precisa ser comprimido de novo: ETag ou arquivo imutável identificam a versão.
-const gzipCache = new Map<string, Uint8Array<ArrayBuffer>>()
-const GZIP_CACHE_ENTRIES = 200
-const GZIP_CACHE_MAX_BYTES = 1024 * 1024
+const compressCache = new LruCache<string, Uint8Array<ArrayBuffer>>(200)
+const COMPRESS_CACHE_MAX_BYTES = 1024 * 1024
+const BROTLI_OPTS = { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 } }
 
-function gzipOnce(key: string | null, body: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
-  const known = key ? gzipCache.get(key) : undefined
+function compressOnce(key: string | null, encoding: ContentEncoding, body: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+  const known = key ? compressCache.get(key) : undefined
   if (known) return known
-  const out = Bun.gzipSync(body) as Uint8Array<ArrayBuffer>
-  if (key && body.byteLength <= GZIP_CACHE_MAX_BYTES) {
-    if (gzipCache.size >= GZIP_CACHE_ENTRIES) gzipCache.clear()
-    gzipCache.set(key, out)
+  const out = (encoding === 'br'
+    ? new Uint8Array(brotliCompressSync(body, BROTLI_OPTS))
+    : Bun.gzipSync(body)) as Uint8Array<ArrayBuffer>
+  if (key && body.byteLength <= COMPRESS_CACHE_MAX_BYTES) {
+    compressCache.set(key, out)
   }
   return out
 }
 
 async function compressed(req: Request, res: Response): Promise<Response> {
   const type = res.headers.get('content-type')
-  if (!res.body || !acceptsGzip(req.headers.get('accept-encoding')) || !isCompressible(type) || res.headers.has('content-encoding')) return res
+  const encoding = negotiateEncoding(req.headers.get('accept-encoding'))
+  if (!res.body || !encoding || !isCompressible(type) || res.headers.has('content-encoding')) return res
   const body = new Uint8Array(await res.arrayBuffer())
   const headers = new Headers(res.headers)
   headers.append('vary', 'Accept-Encoding')
   // Muito grande: comprimir aqui travaria as outras requisições enquanto dura.
   if (body.byteLength < MIN_COMPRESS_BYTES || body.byteLength > MAX_COMPRESS_BYTES) return new Response(body, { status: res.status, statusText: res.statusText, headers })
-  headers.set('content-encoding', 'gzip')
+  headers.set('content-encoding', encoding)
   const etag = res.headers.get('etag')
   const version = etag ?? (res.headers.get('cache-control')?.includes('immutable') ? 'immutable' : null)
   // Resposta que grava cookie é de uma pessoa: não fica guardada na memória.
-  const key = version && res.status === 200 && !res.headers.has('set-cookie') ? `${new URL(req.url).pathname}|${version}` : null
-  return new Response(gzipOnce(key, body), { status: res.status, statusText: res.statusText, headers })
+  const key = version && res.status === 200 && !res.headers.has('set-cookie') ? `${encoding}|${new URL(req.url).pathname}|${version}` : null
+  return new Response(compressOnce(key, encoding, body), { status: res.status, statusText: res.statusText, headers })
 }

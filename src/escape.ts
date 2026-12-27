@@ -1,17 +1,56 @@
-const HTML_CHARS: Record<string, string> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
+/** Sem isto, um objeto com `toString` passaria sem escape: ele não tem `length`, e o laço não rodaria. */
+function assertText(s: unknown): void {
+  if (typeof s !== 'string') throw new TypeError(`htsx: escape recebeu ${typeof s} em vez de texto; converta com String(valor)`)
 }
 
 export function escapeHtml(s: string): string {
-  return s.replace(/[&<>"']/g, c => HTML_CHARS[c]!)
+  assertText(s)
+  const len = s.length
+  let out = ''
+  let last = 0
+  for (let i = 0; i < len; i++) {
+    const c = s.charCodeAt(i)
+    // Todos os 5 caracteres escapáveis (&=38, <=60, >=62, "=34, '=39) estão em [34, 62].
+    if (c > 62 || c < 34) continue
+    let ent: string
+    switch (c) {
+      case 38: ent = '&amp;'; break
+      case 60: ent = '&lt;'; break
+      case 62: ent = '&gt;'; break
+      case 34: ent = '&quot;'; break
+      case 39: ent = '&#39;'; break
+      default: continue
+    }
+    if (last < i) out += s.slice(last, i)
+    out += ent
+    last = i + 1
+  }
+  if (last === 0) return s
+  return last < len ? out + s.slice(last) : out
 }
 
 export function escapeAttr(s: string): string {
-  return s.replace(/[&<>"]/g, c => HTML_CHARS[c]!)
+  assertText(s)
+  const len = s.length
+  let out = ''
+  let last = 0
+  for (let i = 0; i < len; i++) {
+    const c = s.charCodeAt(i)
+    if (c > 62 || c < 34) continue
+    let ent: string
+    switch (c) {
+      case 38: ent = '&amp;'; break
+      case 60: ent = '&lt;'; break
+      case 62: ent = '&gt;'; break
+      case 34: ent = '&quot;'; break
+      default: continue
+    }
+    if (last < i) out += s.slice(last, i)
+    out += ent
+    last = i + 1
+  }
+  if (last === 0) return s
+  return last < len ? out + s.slice(last) : out
 }
 
 export function safeJson(value: unknown): string {

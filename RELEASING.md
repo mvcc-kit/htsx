@@ -29,7 +29,8 @@ O comando recusa número errado e notas sem título ou sem itens.
 ## O fluxo
 
 1. **Mude** o código, com teste, e leve para `main`.
-2. **Descreva** no topo do `CHANGELOG.md`, e faça commit:
+2. **Meça:** troque o número em `package.json`, rode `bun run metrics --save` e ponha `benchmarks/v0.1.1-beta.json` no commit da versão. `bun run metrics --compare 0.1.0-beta 0.1.1-beta` mostra a diferença. Compare só arquivos medidos na mesma máquina; se a sua for outra, meça de novo a versão anterior.
+3. **Descreva** no topo do `CHANGELOG.md`, e faça commit:
 
    ```markdown
    ## 0.1.1-beta (DD/MM/AAAA)
@@ -39,9 +40,9 @@ O comando recusa número errado e notas sem título ou sem itens.
    - O que foi corrigido, em uma frase.
    ```
 
-3. **Ensaie:** `bun run release 0.1.1-beta --dry-run`.
-4. **Publique:** `bun run release 0.1.1-beta`.
-5. **Atualize quem usa:** troque a tag no `package.json` do projeto, rode `bun install` e os testes dele.
+4. **Ensaie:** `bun run release 0.1.1-beta --dry-run`.
+5. **Publique:** `bun run release 0.1.1-beta`.
+6. **Atualize quem usa:** troque a tag no `package.json` do projeto, rode `bun install` e os testes dele.
 
 ## O que o comando faz
 

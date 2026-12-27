@@ -13,6 +13,14 @@ describe('escapeHtml', () => {
   it('string vazia retorna vazia', () => expect(escapeHtml('')).toBe(''))
 })
 
+// JSON de fora pode trazer outro tipo onde se espera texto: tem que falhar, nunca sair sem escape.
+it('valor que não é texto dá erro em vez de passar sem escape', () => {
+  for (const value of [{ toString: () => '<script>' }, ['<b>'], 5, null]) {
+    expect(() => escapeHtml(value as never)).toThrow(/htsx:/)
+    expect(() => escapeAttr(value as never)).toThrow(/htsx:/)
+  }
+})
+
 describe('escapeAttr', () => {
   it('escapa &, <, >, "', () => {
     expect(escapeAttr('a & b')).toBe('a &amp; b')
