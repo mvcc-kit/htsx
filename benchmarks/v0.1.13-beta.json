@@ -1,0 +1,90 @@
+{
+  "version": "0.1.13-beta",
+  "commit": "2096d76",
+  "date": "2026-12-27",
+  "machine": "bun 1.4.5, linux x64",
+  "bundles": {
+    "index.ts": {
+      "bytes": 35345,
+      "gzip": 13958
+    },
+    "store.ts": {
+      "bytes": 1055,
+      "gzip": 604
+    },
+    "app.ts": {
+      "bytes": 31208,
+      "gzip": 12120
+    },
+    "adapter-cloudflare.ts": {
+      "bytes": 4492,
+      "gzip": 2165
+    }
+  },
+  "client": {
+    "htsx-nav.js": {
+      "bytes": 4752,
+      "gzip": 1873
+    },
+    "htsx-nav.css": {
+      "bytes": 1138,
+      "gzip": 486
+    },
+    "alpine-anchor.min.js": {
+      "bytes": 15664,
+      "gzip": 6268
+    },
+    "alpine-collapse.min.js": {
+      "bytes": 1448,
+      "gzip": 668
+    },
+    "alpine-focus.min.js": {
+      "bytes": 26051,
+      "gzip": 9058
+    },
+    "alpine-intersect.min.js": {
+      "bytes": 2002,
+      "gzip": 966
+    },
+    "alpine-mask.min.js": {
+      "bytes": 2063,
+      "gzip": 1084
+    },
+    "alpine-morph.min.js": {
+      "bytes": 5451,
+      "gzip": 2069
+    },
+    "alpine-persist.min.js": {
+      "bytes": 929,
+      "gzip": 540
+    },
+    "alpine-sort.min.js": {
+      "bytes": 38866,
+      "gzip": 13617
+    },
+    "alpine.min.js": {
+      "bytes": 55935,
+      "gzip": 19998
+    },
+    "htmx.min.js": {
+      "bytes": 52182,
+      "gzip": 16944
+    }
+  },
+  "usPerOp": {
+    "escapeHtml (texto limpo)": 0.126,
+    "escapeHtml (com escape)": 0.265,
+    "serializeAttrs (10 atributos)": 0.721,
+    "elemento pequeno": 0.828,
+    "renderToString pequeno": 1.06,
+    "tabela 500 linhas": 683,
+    "renderPage com Head": 12.1,
+    "ETag de 100 KB": 28,
+    "respond: página com layout": 21.7,
+    "respond: parcial Outlet": 7.16,
+    "respond: parcial ?/list": 5.41,
+    "respond: 1ª rota dinâmica de 202": 20.7,
+    "respond: última rota dinâmica": 20.7,
+    "respond: 404 com 202 rotas": 4.03
+  }
+}

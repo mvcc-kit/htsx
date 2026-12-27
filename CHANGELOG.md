@@ -2,6 +2,20 @@
 
 Regras e fluxo: [`RELEASING.md`](RELEASING.md).
 
+## 0.1.13-beta (26/12/2026)
+
+### Adicionado
+
+- `bun run metrics`: mede tempo e tamanho de cada versão e guarda em `benchmarks/`. `--compare 0.1.12-beta 0.1.13-beta` mostra a diferença. Os números abaixo saem dali.
+- Modo Bun: compressão Brotli quando o navegador aceita; senão, gzip, como antes.
+
+### Melhorado
+
+- Página com layout no modo Bun: de 71,9 para 21,7 µs. Parcial do `<Outlet>`: de 51,5 para 7,2 µs. O maior ganho vem do `ETag`, que no Bun usa `Bun.hash` no lugar do SHA-256. No Cloudflare, continua o SHA-256.
+- Rotas com parâmetro são indexadas pelo primeiro segmento: 404 num app com 202 rotas cai de 7,8 para 4,0 µs. A ordem de escolha das rotas não muda.
+- Texto com caracteres a escapar: de 0,42 para 0,27 µs. Texto sem nada para escapar ficou um pouco mais lento (de 0,10 para 0,13 µs), mas uma tabela de 500 linhas cai de 842 para 683 µs.
+- Cache de compressão do modo Bun: cheio, tira o item menos usado. Antes, esvaziava tudo.
+
 ## 0.1.12-beta (20/12/2026)
 
 ### Adicionado
