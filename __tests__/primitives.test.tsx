@@ -135,7 +135,8 @@ describe.skipIf(!findChrome())('primitivos: navegador real', () => {
     await app.waitFor('testid:sheet')
     expect(await app.evaluate<string>(`document.querySelector('[role=dialog]').dataset.state`)).toBe('open')
     expect(await app.evaluate<boolean>(`document.querySelector('[role=dialog]').getAttribute('aria-labelledby') === document.querySelector('[role=dialog] h2').id`)).toBe(true)
-    expect(await app.evaluate<boolean>(`document.querySelector('[data-testid=sheet]').contains(document.activeElement)`)).toBe(true)
+    // O `x-trap` move o foco depois de o diálogo aparecer.
+    await until(`document.querySelector('[data-testid=sheet]').contains(document.activeElement)`)
     await app.key('Escape')
     await hidden('[role=dialog]')
     await focusIs('open')
